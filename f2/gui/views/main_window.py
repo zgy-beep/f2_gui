@@ -783,8 +783,14 @@ class MainWindow(QMainWindow):
                 show_click_tooltip(
                     self, f"队列完成：{completed} 成功，{failed} 失败", "⚠️"
                 )
+                # 在终端也提示队列完成信息，便于无 GUI 场景或日志查看
+                print(f"队列完成：{completed} 成功，{failed} 失败")
+                logger.info(f"队列完成：{completed} 成功，{failed} 失败")
             else:
                 show_click_tooltip(self, f"🎉 全部 {completed} 个任务下载完成！", "✅")
+                # 在终端也提示队列全部完成
+                print(f"🎉 全部 {completed} 个任务下载完成！")
+                logger.info(f"全部 {completed} 个任务下载完成")
 
     def _on_task_error(self, task_id: str, error: str):
         """任务出错"""

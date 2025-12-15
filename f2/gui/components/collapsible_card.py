@@ -271,8 +271,6 @@ class CollapsibleCard(QFrame):
             """
             )
 
-
-
         if hasattr(self, "_hint_label"):
             self._hint_label.setStyleSheet(
                 f"""
@@ -468,6 +466,20 @@ class CollapsibleCard(QFrame):
 
         if hasattr(self, "_subtitles_container"):
             self._subtitles_container.setVisible(False)
+
+    def set_subtitle(self, text: str, icon: str = "", tag_type: str = "info"):
+        """设置（替换）卡片的副标题。
+
+        如果 text 为空，则清除所有副标题。否则清除已有副标题并添加一个新的。
+        返回新创建的 TagLabel（或 None）。
+        """
+        if not text:
+            self.clear_subtitles()
+            return None
+
+        # 清除已有副标题并添加新的
+        self.clear_subtitles()
+        return self.add_subtitle(text=text, icon=icon, tag_type=tag_type)
 
     def set_icon(self, icon: str):
         """设置图标"""
