@@ -399,7 +399,7 @@ class HorizontalStatsCard(StatsCard):
             height=1,
             orientation=Qt.Orientation.Vertical,
             margin_h=0,
-            margin_v=4,
+            margin_v=12,
         )
         separator.setFixedHeight(fixed_height)
         self._stats_layout.addWidget(separator)

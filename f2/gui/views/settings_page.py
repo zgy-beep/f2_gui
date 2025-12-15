@@ -44,6 +44,7 @@ from f2.gui.components.spinbox import StyledSpinBox
 from f2.gui.components.tabwidget import StyledTabWidget
 from f2.gui.components.tooltip import install_tooltip, show_click_tooltip
 from f2.gui.config import DEFAULT_DOWNLOAD_CONFIG, LOG_LEVELS, PLATFORM_CONFIG
+from f2.log.logger import logger
 
 
 class SettingsPage(QWidget):
@@ -790,7 +791,7 @@ class SettingsPage(QWidget):
             else:
                 show_click_tooltip(self, "未找到平台配置", "⚠️")
         except Exception as e:
-            print(f"加载 Cookie 失败: {e}")
+            logger.error(f"加载 Cookie 失败: {e}")
             show_click_tooltip(self, "加载失败", "❌")
 
     def _clear_platform_cookie(self, platform: str):
@@ -923,7 +924,7 @@ class SettingsPage(QWidget):
             self.bark_key_input.setText(bark_conf.get("key", ""))
 
         except Exception as e:
-            print(f"加载 Bark 配置失败: {e}")
+            logger.error(f"加载 Bark 配置失败: {e}")
 
     def _create_advanced_section(self) -> QWidget:
         """创建高级设置区块"""

@@ -3,6 +3,13 @@
 # @Author       : ZGY
 # @Date         : 2025-12-02 21:01:23
 # @FilePath     : /f2_gui/f2/gui/components/spinbox.py
+# @LastEditTime : 2025-12-15 13:40:04
+
+# -*- coding:utf-8 -*-
+# @Information  :
+# @Author       : ZGY
+# @Date         : 2025-12-02 21:01:23
+# @FilePath     : /f2_gui/f2/gui/components/spinbox.py
 # @LastEditTime : 2025-12-05 16:35:49
 
 """
@@ -89,10 +96,13 @@ class StyledSpinBox(QSpinBox):
         fixed_width: int = None,
         fixed_height: int = 28,
         border_radius: int = 6,
+        wheel_enabled: bool = False,
     ):
         super().__init__(parent)
 
         self._border_radius = border_radius
+        # 鼠标滚轮是否改变数值，默认为 False （保持原行为）
+        self._wheel_enabled = wheel_enabled
 
         # 设置范围和默认值
         self.setRange(min_value, max_value)
@@ -107,6 +117,17 @@ class StyledSpinBox(QSpinBox):
         # 应用样式
         self._apply_style()
         self._connect_theme_signal()
+
+    def set_wheel_enabled(self, enabled: bool):
+        """运行时设置是否允许鼠标滚轮修改数值"""
+        self._wheel_enabled = bool(enabled)
+
+    def wheelEvent(self, event):
+        """根据开关决定是否处理滚轮事件（防止滚轮改变数值）"""
+        if not getattr(self, "_wheel_enabled", True):
+            event.ignore()
+            return
+        return super().wheelEvent(event)
 
     def _connect_theme_signal(self):
         """连接主题变化信号"""
@@ -228,10 +249,13 @@ class StyledDoubleSpinBox(QDoubleSpinBox):
         fixed_width: int = None,
         fixed_height: int = 28,
         border_radius: int = 6,
+        wheel_enabled: bool = False,
     ):
         super().__init__(parent)
 
         self._border_radius = border_radius
+        # 鼠标滚轮是否改变数值，默认为 Flase （保持原行为）
+        self._wheel_enabled = wheel_enabled
 
         # 设置范围、精度和默认值
         self.setRange(min_value, max_value)
@@ -247,6 +271,17 @@ class StyledDoubleSpinBox(QDoubleSpinBox):
         # 应用样式
         self._apply_style()
         self._connect_theme_signal()
+
+    def set_wheel_enabled(self, enabled: bool):
+        """运行时设置是否允许鼠标滚轮修改数值"""
+        self._wheel_enabled = bool(enabled)
+
+    def wheelEvent(self, event):
+        """根据开关决定是否处理滚轮事件（防止滚轮改变数值）"""
+        if not getattr(self, "_wheel_enabled", True):
+            event.ignore()
+            return
+        return super().wheelEvent(event)
 
     def _connect_theme_signal(self):
         """连接主题变化信号"""

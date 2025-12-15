@@ -103,11 +103,22 @@ class StyledDateEdit(QDateEdit):
     """带样式的日期选择组件
 
     新增可选的固定宽高参数，并提高右侧 padding 和下拉宽度，防止内容被按钮遮挡。
+
+    新增参数 `wheel_enabled` 用于控制鼠标滚轮是否改变值（默认为 False）。
     """
 
-    def __init__(self, parent=None, fixed_width: int = None, fixed_height: int = 28):
+    def __init__(
+        self,
+        parent=None,
+        fixed_width: int = None,
+        fixed_height: int = 28,
+        wheel_enabled: bool = False,
+    ):
         super().__init__(parent)
         self.setCalendarPopup(True)
+
+        # 是否允许鼠标滚轮改变值（默认禁用）
+        self._wheel_enabled = wheel_enabled
 
         # 支持外部传入固定尺寸，未传入时设定合理最小宽度
         if fixed_width:
@@ -120,6 +131,17 @@ class StyledDateEdit(QDateEdit):
 
         self._apply_style()
         self._connect_theme_signal()
+
+    def set_wheel_enabled(self, enabled: bool):
+        """运行时设置是否允许鼠标滚轮修改日期"""
+        self._wheel_enabled = bool(enabled)
+
+    def wheelEvent(self, event):
+        """根据开关决定是否处理滚轮事件（防止滚轮改变日期）"""
+        if not getattr(self, "_wheel_enabled", False):
+            event.ignore()
+            return
+        return super().wheelEvent(event)
 
     def _connect_theme_signal(self):
         """连接主题变化信号"""
@@ -362,10 +384,21 @@ class StyledTimeEdit(QTimeEdit):
     """带样式的时间选择组件
 
     支持可选固定宽高参数，增大按钮尺寸以防止遮挡。
+
+    新增参数 `wheel_enabled` 用于控制鼠标滚轮是否改变值（默认为 False）。
     """
 
-    def __init__(self, parent=None, fixed_width: int = None, fixed_height: int = 28):
+    def __init__(
+        self,
+        parent=None,
+        fixed_width: int = None,
+        fixed_height: int = 28,
+        wheel_enabled: bool = False,
+    ):
         super().__init__(parent)
+
+        # 是否允许鼠标滚轮改变值（默认禁用）
+        self._wheel_enabled = wheel_enabled
 
         if fixed_width:
             self.setFixedWidth(fixed_width)
@@ -377,6 +410,17 @@ class StyledTimeEdit(QTimeEdit):
 
         self._apply_style()
         self._connect_theme_signal()
+
+    def set_wheel_enabled(self, enabled: bool):
+        """运行时设置是否允许鼠标滚轮修改时间"""
+        self._wheel_enabled = bool(enabled)
+
+    def wheelEvent(self, event):
+        """根据开关决定是否处理滚轮事件（防止滚轮改变时间）"""
+        if not getattr(self, "_wheel_enabled", False):
+            event.ignore()
+            return
+        return super().wheelEvent(event)
 
     def _connect_theme_signal(self):
         """连接主题变化信号"""

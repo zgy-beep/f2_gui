@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional
 from PyQt6.QtCore import QObject, QThread, pyqtSignal, pyqtSlot
 
 import f2
+from f2.gui.utils.user_folder_map import update_nickname
 from f2.log.logger import logger
 from f2.utils.conf_manager import ConfigManager
 from f2.utils.utils import merge_config
@@ -163,6 +164,8 @@ class UrlParseWorker(QObject):
                             user_info = await db.get_user_info(user_id)
                             if user_info:
                                 nickname = user_info.get("nickname", "")
+                                # GUI 层记录稳定ID到昵称的映射
+                                update_nickname("douyin", user_id, nickname)
                     except Exception:
                         pass
                 else:
@@ -192,6 +195,10 @@ class UrlParseWorker(QObject):
                                         user_info = await db.get_user_info(sec_user_id)
                                         if user_info:
                                             nickname = user_info.get("nickname", "")
+                                            # GUI 层记录稳定ID到昵称的映射
+                                            update_nickname(
+                                                "douyin", sec_user_id, nickname
+                                            )
                                 except Exception:
                                     pass  # 数据库查询失败不影响流程
 
@@ -262,6 +269,9 @@ class DownloadWorker(QObject):
         self.user_id = ""  # 用户ID
         self.video_count = 0  # 总视频数
         self.downloaded_count = 0  # 已下载数
+        # 去重记录，避免同一任务重复输出相同的提示
+        self._seen_urls = set()
+        self._seen_user_ids = set()
 
     @pyqtSlot()
     def download(self):
@@ -612,7 +622,9 @@ class DownloadWorker(QObject):
         valid_url = extract_valid_urls(raw_url)
         if valid_url:
             kwargs["url"] = valid_url
-            self.message.emit(self.task_id, f"提取到链接: {valid_url}")
+            if valid_url not in self._seen_urls:
+                self._seen_urls.add(valid_url)
+                self.message.emit(self.task_id, f"提取到链接: {valid_url}")
         else:
             self.message.emit(self.task_id, f"使用原始链接: {raw_url}")
             valid_url = raw_url
@@ -723,7 +735,9 @@ class DownloadWorker(QObject):
             if valid_url:
                 kwargs["url"] = valid_url
                 self.url_parsed.emit(self.task_id, valid_url)
-                self.message.emit(self.task_id, f"提取到链接: {valid_url}")
+                if valid_url not in self._seen_urls:
+                    self._seen_urls.add(valid_url)
+                    self.message.emit(self.task_id, f"提取到链接: {valid_url}")
 
             # 获取用户ID
             sec_user_id = await SecUserIdFetcher.get_sec_user_id(kwargs.get("url"))
@@ -732,10 +746,9 @@ class DownloadWorker(QObject):
             raise ValueError("无法获取用户ID")
 
         self.user_id = sec_user_id  # 保存用户ID
-        self.message.emit(self.task_id, f"获取到用户ID: {sec_user_id}")
-
-        self.user_id = sec_user_id  # 保存用户ID
-        self.message.emit(self.task_id, f"获取到用户ID: {sec_user_id}")
+        if sec_user_id not in self._seen_user_ids:
+            self._seen_user_ids.add(sec_user_id)
+            self.message.emit(self.task_id, f"获取到用户ID: {sec_user_id}")
 
         # 创建处理器和下载器
         handler = DouyinHandler(kwargs)

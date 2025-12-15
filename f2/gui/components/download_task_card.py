@@ -131,12 +131,12 @@ class DownloadTaskCard(BaseCard):
         """
         )
 
-        self.layout.setContentsMargins(16, 16, 16, 16)
-        self.layout.setSpacing(14)
+        self.layout.setContentsMargins(12, 12, 12, 12)
+        self.layout.setSpacing(10)
 
         # ===== 顶部行: 选择框 + 平台/模式徽章 + 状态 =====
         top_layout = QHBoxLayout()
-        top_layout.setSpacing(10)
+        top_layout.setSpacing(8)
 
         # 选择框
         self.select_checkbox = QCheckBox()
@@ -166,8 +166,8 @@ class DownloadTaskCard(BaseCard):
         self._apply_info_frame_style()
 
         info_layout = QHBoxLayout(self.info_frame)
-        info_layout.setContentsMargins(14, 12, 14, 12)
-        info_layout.setSpacing(14)
+        info_layout.setContentsMargins(10, 8, 10, 8)
+        info_layout.setSpacing(10)
 
         # 用户昵称 - 使用 TagLabel 带图标
         self.nickname_value = TagLabel(
@@ -198,11 +198,11 @@ class DownloadTaskCard(BaseCard):
 
         # ===== 底部: 进度条 + 操作按钮 =====
         bottom_layout = QHBoxLayout()
-        bottom_layout.setSpacing(12)
+        bottom_layout.setSpacing(8)
 
         # 进度条容器
         progress_container = QVBoxLayout()
-        progress_container.setSpacing(4)
+        progress_container.setSpacing(2)
 
         # 进度条
         self.progress_bar = QProgressBar()
@@ -240,7 +240,7 @@ class DownloadTaskCard(BaseCard):
 
         # 开始下载按钮 - 使用 SuccessButton
         self.start_button = SuccessButton(
-            "开始", fixed_height=28, min_width=28, icon="▶"
+            "开始", fixed_height=26, min_width=26, icon="▶"
         )
         install_tooltip(self.start_button, "开始下载")
         self.start_button.clicked.connect(self._on_start_clicked)
@@ -248,7 +248,7 @@ class DownloadTaskCard(BaseCard):
 
         # 暂停按钮 - 使用 SecondaryButton
         self.pause_button = SecondaryButton(
-            "暂停", fixed_height=28, fixed_width=28, min_width=28, icon="⏸"
+            "暂停", fixed_height=26, fixed_width=26, min_width=26, icon="⏸"
         )
         install_tooltip(self.pause_button, "暂停")
         self.pause_button.clicked.connect(self._on_pause_clicked)
@@ -257,7 +257,7 @@ class DownloadTaskCard(BaseCard):
 
         # 取消按钮 - 使用 SecondaryButton
         self.cancel_button = SecondaryButton(
-            "取消", fixed_height=28, fixed_width=28, min_width=28, icon="⏹"
+            "取消", fixed_height=26, fixed_width=26, min_width=26, icon="⏹"
         )
         install_tooltip(self.cancel_button, "取消下载")
         self.cancel_button.clicked.connect(self._on_cancel_clicked)
@@ -266,7 +266,7 @@ class DownloadTaskCard(BaseCard):
 
         # 删除按钮 - 使用 DangerButton
         self.delete_button = DangerButton(
-            "删除", fixed_height=28, fixed_width=28, min_width=28, icon="✕"
+            "删除", fixed_height=26, fixed_width=26, min_width=26, icon="✕"
         )
         install_tooltip(self.delete_button, "从队列中删除")
         self.delete_button.clicked.connect(self._on_delete_clicked)

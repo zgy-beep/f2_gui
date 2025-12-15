@@ -41,6 +41,7 @@ from f2.gui.components.tooltip import install_tooltip, show_click_tooltip
 from f2.gui.components.user_card import CompactUserCard
 from f2.gui.config import MODE_NAMES, PLATFORM_CONFIG
 from f2.gui.utils.history_manager import history_manager
+from f2.gui.utils.user_folder_map import get_display_nickname
 
 
 class UserHistoryCard(CompactUserCard):
@@ -98,7 +99,14 @@ class UserHistoryCard(CompactUserCard):
         tags_layout.addWidget(mode_tag)
 
         # 3. 用户昵称标签卡片 - 使用 TagLabel 基类
-        nickname = self.user_data.get("nickname", "未知用户")
+        raw_nickname = self.user_data.get("nickname", "未知用户")
+        stable_id = self.user_data.get("user_id", "")
+        platform = self.user_data.get("platform", "douyin")
+        nickname = (
+            get_display_nickname(platform, stable_id, fallback=raw_nickname)
+            if stable_id
+            else raw_nickname
+        )
         nickname_tag = TagLabel(
             text=nickname,
             parent=self,
@@ -178,7 +186,7 @@ class UserHistoryCard(CompactUserCard):
         detail_layout.setSpacing(12)
 
         # 分隔线 - 使用渐变分割线基类
-        separator = GradientSeparator(height=1, margin_v=4)
+        separator = GradientSeparator(height=1, margin_v=12)
         detail_layout.addWidget(separator)
 
         # 详细信息网格

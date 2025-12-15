@@ -39,6 +39,7 @@ from f2.gui.controllers.download_controller import DownloadController, UrlParseW
 from f2.gui.themes import ThemeManager, get_theme_manager
 from f2.gui.utils.config_manager import ConfigManager
 from f2.gui.utils.history_manager import history_manager
+from f2.gui.utils.user_folder_map import get_display_nickname
 from f2.gui.views.about_page import AboutPage
 from f2.gui.views.history_page import HistoryPage
 from f2.gui.views.home_page import HomePage
@@ -366,6 +367,7 @@ class MainWindow(QMainWindow):
         self.download_controller.task_user_info_changed.connect(
             self._on_task_user_info_changed
         )
+
         self.download_controller.task_url_parsed.connect(self._on_task_url_parsed)
         self.download_controller.task_completed.connect(self._on_task_completed)
 
@@ -520,7 +522,7 @@ class MainWindow(QMainWindow):
 
         # 如果有错误，显示警告
         if error:
-            print(f"⚠️ 解析警告 [{task_id}]: {error}")
+            logger.warning(f"⚠️ 解析警告 [{task_id}]: {error}")
 
         # 更新统计
         self._update_stats()
@@ -701,10 +703,14 @@ class MainWindow(QMainWindow):
         """用户信息更新 - 更新任务卡片的用户名和ID"""
         if task_id in self._task_cards:
             card = self._task_cards[task_id]
-            card.set_user_info(nickname, user_id)
+            # 使用稳定ID映射后的昵称进行展示
+            display_nickname = get_display_nickname(
+                getattr(card, "_platform", ""), user_id, fallback=nickname
+            )
+            card.set_user_info(display_nickname, user_id)
             # 同步更新 task_meta 以便历史记录正确保存
             if hasattr(card, "task_meta"):
-                card.task_meta["nickname"] = nickname
+                card.task_meta["nickname"] = display_nickname
                 card.task_meta["user_id"] = user_id
 
     def _on_task_url_parsed(self, task_id: str, parsed_url: str):
@@ -719,7 +725,7 @@ class MainWindow(QMainWindow):
     def _on_task_completed(self, task_id: str, nickname: str):
         """任务完成 - 带用户名的完成通知"""
         display_name = nickname if nickname else task_id[:8]
-        print(f"✅ 任务完成: {display_name}")
+        logger.info(f"✅ 任务完成: {display_name}")
 
         # 保存到历史记录
         if task_id in self._task_cards:
@@ -736,7 +742,7 @@ class MainWindow(QMainWindow):
                 status="成功",
                 file_count=0,
                 mode=meta.get("mode", "one"),
-                nickname=nickname or display_name,
+                nickname=display_name,
                 user_id=meta.get("user_id", ""),
             )
 
@@ -784,13 +790,11 @@ class MainWindow(QMainWindow):
                     self, f"队列完成：{completed} 成功，{failed} 失败", "⚠️"
                 )
                 # 在终端也提示队列完成信息，便于无 GUI 场景或日志查看
-                print(f"队列完成：{completed} 成功，{failed} 失败")
-                logger.info(f"队列完成：{completed} 成功，{failed} 失败")
+                logger.info(f"⚠️ 队列完成：{completed} 成功，{failed} 失败")
             else:
-                show_click_tooltip(self, f"🎉 全部 {completed} 个任务下载完成！", "✅")
+                show_click_tooltip(self, f"全部 {completed} 个任务下载完成！", "🎉")
                 # 在终端也提示队列全部完成
-                print(f"🎉 全部 {completed} 个任务下载完成！")
-                logger.info(f"全部 {completed} 个任务下载完成")
+                logger.info(f"🎉 全部 {completed} 个任务下载完成")
 
     def _on_task_error(self, task_id: str, error: str):
         """任务出错"""
@@ -828,7 +832,7 @@ class MainWindow(QMainWindow):
             # 刷新历史页面
             self.history_page.refresh()
 
-        print(f"❌ 任务出错: {display_name} - {error}")
+        logger.error(f"❌ 任务出错: {display_name} - {error}")
         self._update_stats()
 
     def _on_add_from_history(self, platform: str, mode: str, url: str):
@@ -885,7 +889,7 @@ class MainWindow(QMainWindow):
             self.config_manager.save()
 
         except Exception as e:
-            print(f"保存 Bark 配置失败: {e}")
+            logger.error(f"保存 Bark 配置失败: {e}")
 
     def _load_config(self):
         """加载配置"""

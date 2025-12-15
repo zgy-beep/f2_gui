@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from f2.gui.config import CONFIG_FILE, DEFAULT_DOWNLOAD_CONFIG, SECRETS_FILE
+from f2.log import logger
 
 
 class ConfigManager:
@@ -43,7 +44,7 @@ class ConfigManager:
                 # 合并默认配置，确保新增字段存在
                 self._merge_defaults()
             except Exception as e:
-                print(f"加载配置失败: {e}")
+                logger.error(f"加载配置失败: {e}")
                 self._config = self._get_default_config()
         else:
             self._config = self._get_default_config()
@@ -79,7 +80,7 @@ class ConfigManager:
                 json.dump(self._config, f, indent=2, ensure_ascii=False)
             return True
         except Exception as e:
-            print(f"保存配置失败: {e}")
+            logger.error(f"保存配置失败: {e}")
             return False
 
     def get(self, key: str, default: Any = None) -> Any:
@@ -193,7 +194,7 @@ class ConfigManager:
                 with open(SECRETS_FILE, "r", encoding="utf-8") as f:
                     return json.load(f)
             except Exception as e:
-                print(f"加载 secrets 文件失败: {e}")
+                logger.error(f"加载 secrets 文件失败: {e}")
                 return {}
         return {}
 
@@ -213,7 +214,7 @@ class ConfigManager:
                 json.dump(cookies_to_save, f, indent=2, ensure_ascii=False)
             return True
         except Exception as e:
-            print(f"保存 secrets 文件失败: {e}")
+            logger.error(f"保存 secrets 文件失败: {e}")
             return False
 
     def get_cookie(self, platform: str) -> str:

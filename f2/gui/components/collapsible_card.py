@@ -239,7 +239,7 @@ class CollapsibleCard(QFrame):
         self._main_layout.addWidget(self._header)
 
         # 分割线（展开时显示）- 横跨整个卡片宽度，与头部底边一致
-        self._separator = GradientSeparator(margin_h=0, margin_v=0, height=1)
+        self._separator = GradientSeparator(margin_h=0, margin_v=12, height=1)
         self._main_layout.addWidget(self._separator)
         self._separator.setVisible(self._expanded)
 
@@ -683,7 +683,7 @@ class CompactCollapsibleCard(QFrame):
         self._main_layout.addWidget(self._header)
 
         # 分割线（展开时显示）- 横跨整个卡片宽度，与头部底边一致
-        self._separator = GradientSeparator(margin_h=0, margin_v=0, height=1)
+        self._separator = GradientSeparator(margin_h=0, margin_v=12, height=1)
         self._main_layout.addWidget(self._separator)
         self._separator.setVisible(False)
 

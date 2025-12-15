@@ -43,6 +43,7 @@ from f2.gui.components.stats_card import HorizontalStatsCard
 from f2.gui.components.tooltip import install_tooltip, show_click_tooltip
 from f2.gui.components.user_card import TaskItemCard
 from f2.gui.config import MODE_NAMES, PLATFORM_CONFIG
+from f2.gui.utils.user_folder_map import get_display_nickname
 
 
 class HomePage(QWidget):
@@ -183,7 +184,7 @@ class HomePage(QWidget):
             height=1,
             orientation=Qt.Orientation.Vertical,
             margin_h=0,
-            margin_v=8,
+            margin_v=12,
         )
         divider.setFixedWidth(16)
         config_layout.addWidget(divider)
@@ -244,7 +245,7 @@ class HomePage(QWidget):
         content_layout.addWidget(config_widget)
 
         # 分隔线 - 使用渐变分割线（水平方向）
-        bottom_divider = GradientSeparator(height=1, margin_v=4)
+        bottom_divider = GradientSeparator(height=1, margin_v=12)
         content_layout.addWidget(bottom_divider)
 
         # 底部操作栏
@@ -318,7 +319,7 @@ class HomePage(QWidget):
             height=1,
             orientation=Qt.Orientation.Vertical,
             margin_h=0,
-            margin_v=2,
+            margin_v=12,
         )
         sep.setFixedSize(12, 20)
         toolbar_layout.addWidget(sep)
@@ -339,7 +340,7 @@ class HomePage(QWidget):
             height=1,
             orientation=Qt.Orientation.Vertical,
             margin_h=0,
-            margin_v=2,
+            margin_v=12,
         )
         sep2.setFixedSize(12, 20)
         toolbar_layout.addWidget(sep2)
@@ -360,7 +361,7 @@ class HomePage(QWidget):
         scroll_area.setWidgetResizable(True)
         scroll_area.setFrameShape(QFrame.Shape.NoFrame)
         scroll_area.setObjectName("tasksScrollArea")
-        scroll_area.setMinimumHeight(280)  # 设置最小高度让卡片更大
+        scroll_area.setMinimumHeight(360)  # 提升默认高度以容纳更多卡片
 
         # 任务容器
         self.tasks_container = QWidget()
@@ -425,7 +426,7 @@ class HomePage(QWidget):
         completed_scroll.setWidgetResizable(True)
         completed_scroll.setFrameShape(QFrame.Shape.NoFrame)
         completed_scroll.setObjectName("completedScrollArea")
-        completed_scroll.setMinimumHeight(200)  # 设置最小高度
+        completed_scroll.setMinimumHeight(260)  # 提升默认高度
 
         # 已完成任务容器
         self.completed_container = QWidget()
@@ -453,11 +454,19 @@ class HomePage(QWidget):
         platform = task_data.get("platform", "douyin")
         mode = task_data.get("mode", "post")
 
+        raw_nickname = task_data.get("nickname", "未知用户")
+        stable_id = task_data.get("user_id", "")
+        display_nickname = (
+            get_display_nickname(platform, stable_id, fallback=raw_nickname)
+            if stable_id
+            else raw_nickname
+        )
+
         item = TaskItemCard(
             task_id=task_data.get("task_id", ""),
             platform=platform,
             mode=mode,
-            nickname=task_data.get("nickname", "未知用户"),
+            nickname=display_nickname,
             status=task_data.get("status", "completed"),
         )
 

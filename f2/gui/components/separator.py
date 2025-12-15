@@ -68,7 +68,7 @@ class GradientSeparator(QWidget):
         height: int = 1,
         orientation: Qt.Orientation = Qt.Orientation.Horizontal,
         margin_h: int = 0,
-        margin_v: int = 8,
+        margin_v: int = 12,
     ):
         super().__init__(parent)
 

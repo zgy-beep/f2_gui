@@ -78,10 +78,13 @@ class StyledComboBox(QComboBox):
         placeholder: str = "",
         min_width: int = 120,
         fixed_height: int = 32,
+        wheel_enabled: bool = False,
     ):
         super().__init__(parent)
 
         self._placeholder = placeholder
+        # 是否允许鼠标滚轮改变选中项（默认禁用）
+        self._wheel_enabled = wheel_enabled
 
         # 设置尺寸
         if min_width:
@@ -96,6 +99,17 @@ class StyledComboBox(QComboBox):
         # 应用样式
         self._apply_style()
         self._connect_theme_signal()
+
+    def set_wheel_enabled(self, enabled: bool):
+        """运行时设置是否允许鼠标滚轮切换选中项"""
+        self._wheel_enabled = bool(enabled)
+
+    def wheelEvent(self, event):
+        """当 wheel_enabled=False 时忽略滚轮事件，默认不改变选中项。"""
+        if not getattr(self, "_wheel_enabled", False):
+            event.ignore()
+            return
+        return super().wheelEvent(event)
 
     def _connect_theme_signal(self):
         """连接主题变化信号"""

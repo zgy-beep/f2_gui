@@ -225,8 +225,8 @@ class TaskItemCard(QFrame):
     def _setup_ui(self):
         """设置 UI"""
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(14, 12, 14, 12)
-        layout.setSpacing(12)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(8)
 
         # 复选框
         self._checkbox = QCheckBox()
