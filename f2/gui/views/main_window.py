@@ -67,8 +67,9 @@ class MainWindow(QMainWindow):
         self._task_cards = {}  # task_id -> DownloadTaskCard
         self._queue_started = False  # 标记队列是否已开始下载
         self._queue_total = 0  # 队列开始时的任务总数
+        self._max_concurrent_downloads = 3  # 最大并发下载数（从设置中读取）
 
-        # 预解析任务跟踪
+        # 解析工作器追踪
         self._parse_workers = {}  # 用于跟踪解析工作器和线程
 
         self._setup_window()
@@ -380,7 +381,7 @@ class MainWindow(QMainWindow):
             self._add_task_to_queue(platform, mode, url)
 
     def _on_start_all_downloads(self):
-        """开始下载所有待下载任务"""
+        """开始下载所有待下载任务（支持并发控制）"""
         pending_tasks = [
             task_id
             for task_id, card in self._task_cards.items()
@@ -393,8 +394,33 @@ class MainWindow(QMainWindow):
             self._queue_total = len(pending_tasks)
             show_click_tooltip(self, f"开始下载 {self._queue_total} 个任务", "🚀")
 
-            for task_id in pending_tasks:
-                self._start_single_task(task_id)
+            # 根据最大并发数启动任务
+            self._start_next_pending_tasks()
+
+    def _start_next_pending_tasks(self):
+        """启动下一批待下载任务（根据并发限制）"""
+        # 统计当前正在下载的任务数
+        downloading = sum(
+            1 for card in self._task_cards.values() if card.status == "downloading"
+        )
+
+        # 计算还能启动多少个任务
+        slots_available = self._max_concurrent_downloads - downloading
+
+        if slots_available <= 0:
+            return
+
+        # 获取待下载任务列表
+        pending_tasks = [
+            task_id
+            for task_id, card in self._task_cards.items()
+            if card.status == "pending"
+        ]
+
+        # 启动任务（不超过可用槽位数）
+        tasks_to_start = pending_tasks[:slots_available]
+        for task_id in tasks_to_start:
+            self._start_single_task(task_id)
 
     def _on_start_download(self, platform: str, mode: str, urls: list):
         """开始单个/多个下载（兼容旧接口）"""
@@ -760,7 +786,7 @@ class MainWindow(QMainWindow):
         self._check_queue_completion()
 
     def _check_queue_completion(self):
-        """检查队列是否全部完成，发送通知"""
+        """检查队列是否全部完成，发送通知；如果有待下载任务则自动启动"""
         if not self._queue_started:
             return
 
@@ -779,6 +805,11 @@ class MainWindow(QMainWindow):
             for card in self._task_cards.values()
             if card.status in ["failed", "error"]
         )
+
+        # 如果有待下载任务且下载槽位有空闲，启动下一批任务
+        if pending > 0 and downloading < self._max_concurrent_downloads:
+            self._start_next_pending_tasks()
+            return
 
         # 如果没有待下载和正在下载的任务，说明队列完成
         if pending == 0 and downloading == 0:
@@ -868,6 +899,13 @@ class MainWindow(QMainWindow):
         # 创建配置副本，避免修改原始数据
         settings_to_save = settings.copy()
 
+        # 更新最大并发下载数
+        if "download" in settings:
+            download_config = settings["download"]
+            if "max_connections" in download_config:
+                self._max_concurrent_downloads = download_config["max_connections"]
+                logger.info(f"最大并发下载数已更新为: {self._max_concurrent_downloads}")
+
         # 单独保存 cookies 到 secrets 文件
         if "cookies" in settings_to_save:
             cookies = settings_to_save.pop("cookies")
@@ -894,6 +932,11 @@ class MainWindow(QMainWindow):
     def _load_config(self):
         """加载配置"""
         config = self.config_manager.get_all()
+
+        # 加载最大并发下载数设置
+        download_config = config.get("download", {})
+        self._max_concurrent_downloads = download_config.get("max_connections", 3)
+        logger.info(f"已加载最大并发下载数: {self._max_concurrent_downloads}")
 
         # 窗口位置将在 showEvent 中恢复，这里只做基本设置
         window_config = config.get("window", {})

@@ -9,7 +9,7 @@ Linear 风格设计 - 用户聚合显示,精致现代。
 from collections import defaultdict
 from datetime import datetime
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -28,13 +28,7 @@ from PyQt6.QtWidgets import (
 from f2.gui.components.buttons import DangerButton, PrimaryButton, SecondaryButton
 from f2.gui.components.collapsible_card import CollapsibleCard
 from f2.gui.components.combobox import PlatformComboBox, SortComboBox
-from f2.gui.components.labels import (
-    CardTextLabel,
-    CountBadge,
-    ModeLabel,
-    PlatformLabel,
-    TagLabel,
-)
+from f2.gui.components.labels import CardTextLabel, ModeLabel, PlatformLabel, TagLabel
 from f2.gui.components.separator import GradientSeparator
 from f2.gui.components.stats_card import HorizontalStatsCard
 from f2.gui.components.tooltip import install_tooltip, show_click_tooltip
@@ -42,6 +36,16 @@ from f2.gui.components.user_card import CompactUserCard
 from f2.gui.config import MODE_NAMES, PLATFORM_CONFIG
 from f2.gui.utils.history_manager import history_manager
 from f2.gui.utils.user_folder_map import get_display_nickname
+
+
+def _get_current_theme() -> str:
+    """获取当前主题"""
+    try:
+        from f2.gui.themes.theme_manager import get_theme_manager
+
+        return get_theme_manager().get_theme()
+    except Exception:
+        return "dark"
 
 
 class UserHistoryCard(CompactUserCard):
@@ -63,7 +67,84 @@ class UserHistoryCard(CompactUserCard):
         self.user_data = user_data
         self._selected = False
         self._expanded = False  # 默认折叠状态
+        self._is_selected_style = False  # 选中状态样式标记
         self._setup_ui()
+
+    def _apply_selected_style(self):
+        """应用选中状态的样式"""
+        if self._selected:
+            # 选中状态：使用高亮边框和背景
+            obj_name = self.objectName()
+            theme = (
+                _get_current_theme() if hasattr(self, "_get_current_theme") else "dark"
+            )
+            if theme == "dark":
+                self.setStyleSheet(
+                    f"""
+                    QFrame#{obj_name} {{
+                        background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+                            stop:0 rgba(99, 102, 241, 0.12),
+                            stop:1 rgba(139, 92, 246, 0.12));
+                        border: 2px solid rgba(139, 92, 246, 0.6);
+                        border-radius: 8px;
+                    }}
+                """
+                )
+            else:
+                self.setStyleSheet(
+                    f"""
+                    QFrame#{obj_name} {{
+                        background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+                            stop:0 rgba(74, 222, 128, 0.15),
+                            stop:1 rgba(34, 197, 94, 0.15));
+                        border: 2px solid rgba(34, 197, 94, 0.65);
+                        border-radius: 8px;
+                    }}
+                """
+                )
+            self._is_selected_style = True
+        else:
+            # 未选中状态：恢复默认样式
+            if self._is_selected_style:
+                self._apply_style()
+                self._is_selected_style = False
+
+    def _apply_selected_style(self):
+        """应用选中状态的样式"""
+        if self._selected:
+            # 选中状态：使用高亮边框和背景
+            obj_name = self.objectName()
+            theme = _get_current_theme()
+            if theme == "dark":
+                self.setStyleSheet(
+                    f"""
+                    QFrame#{obj_name} {{
+                        background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+                            stop:0 rgba(99, 102, 241, 0.12),
+                            stop:1 rgba(139, 92, 246, 0.12));
+                        border: 2px solid rgba(139, 92, 246, 0.6);
+                        border-radius: 8px;
+                    }}
+                """
+                )
+            else:
+                self.setStyleSheet(
+                    f"""
+                    QFrame#{obj_name} {{
+                        background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+                            stop:0 rgba(74, 222, 128, 0.15),
+                            stop:1 rgba(34, 197, 94, 0.15));
+                        border: 2px solid rgba(34, 197, 94, 0.65);
+                        border-radius: 8px;
+                    }}
+                """
+                )
+            self._is_selected_style = True
+        else:
+            # 未选中状态：恢复默认样式
+            if self._is_selected_style:
+                self._apply_style()
+                self._is_selected_style = False
 
     def _setup_ui(self):
         """设置 UI - 使用 CompactUserCard 基类样式"""
@@ -80,6 +161,7 @@ class UserHistoryCard(CompactUserCard):
 
         # 复选框
         self.checkbox = QCheckBox()
+        self.checkbox.setObjectName("historyCardCheckbox")
         self.checkbox.stateChanged.connect(self._on_checkbox_changed)
         header_layout.addWidget(self.checkbox)
 
@@ -87,21 +169,20 @@ class UserHistoryCard(CompactUserCard):
         tags_layout = QHBoxLayout()
         tags_layout.setSpacing(8)
 
-        # 1. 平台标签卡片 - 使用 PlatformLabel 基类
+        # 1. 平台标签 - 使用 PlatformLabel
         platform = self.user_data.get("platform", "douyin")
         platform_tag = PlatformLabel(platform=platform, parent=self)
         tags_layout.addWidget(platform_tag)
 
-        # 2. 模式标签卡片 - 使用 ModeLabel 基类
+        # 2. 模式标签 - 使用 ModeLabel
         modes = self.user_data.get("modes", [])
         last_mode = self.user_data.get("last_mode", "post")
         mode_tag = ModeLabel(mode=last_mode, parent=self)
         tags_layout.addWidget(mode_tag)
 
-        # 3. 用户昵称标签卡片 - 使用 TagLabel 基类
+        # 3. 用户昵称标签 - 使用 TagLabel
         raw_nickname = self.user_data.get("nickname", "未知用户")
         stable_id = self.user_data.get("user_id", "")
-        platform = self.user_data.get("platform", "douyin")
         nickname = (
             get_display_nickname(platform, stable_id, fallback=raw_nickname)
             if stable_id
@@ -123,43 +204,66 @@ class UserHistoryCard(CompactUserCard):
         stats_layout = QHBoxLayout()
         stats_layout.setSpacing(6)
 
-        # 下载次数 - 使用卡片式文本组件
-        download_count = self.user_data.get("download_count", 0)
-        count_card = CardTextLabel(
-            label="下载",
-            value=f"{download_count}次",
-            icon="📥",
-            card_type="info",
-            padding="4px 8px",
-            border_radius=6,
+        # 最近下载时间 - Tag标签
+        last_time = self.user_data.get("last_download_time", "")
+        time_tag = TagLabel(
+            text=self._format_time(last_time),
+            icon="🕒",
+            tag_type="info",
+            padding="4px 10px",
+            parent=self,
         )
-        stats_layout.addWidget(count_card)
+        stats_layout.addWidget(time_tag)
 
-        # 成功状态 - 使用卡片式文本组件
-        success_count = self.user_data.get("success_count", 0)
-        if success_count > 0:
-            success_card = CardTextLabel(
-                label="成功",
-                value=str(success_count),
-                icon="✅",
-                card_type="success",
-                padding="4px 8px",
-                border_radius=6,
-            )
-            stats_layout.addWidget(success_card)
+        # 下载次数标签（颜色区分频次）
+        download_count = self.user_data.get("download_count", 0)
+        if download_count >= 20:
+            freq_icon = "🔥"
+            freq_tag_type = "error"  # 红色
+        elif download_count >= 10:
+            freq_icon = "⭐"
+            freq_tag_type = "warning"  # 黄色
+        elif download_count >= 5:
+            freq_icon = "📥"
+            freq_tag_type = "info"  # 蓝色
+        else:
+            freq_icon = "🌙"
+            freq_tag_type = "neutral"  # 灰色
 
-        # 失败状态 - 使用卡片式文本组件
-        fail_count = self.user_data.get("fail_count", 0)
-        if fail_count > 0:
-            fail_card = CardTextLabel(
-                label="失败",
-                value=str(fail_count),
-                icon="❌",
-                card_type="error",
-                padding="4px 8px",
-                border_radius=6,
-            )
-            stats_layout.addWidget(fail_card)
+        freq_tooltip = (
+            f"当前：{download_count} 次\n"
+            "频次分级：🔥 ≥20 | ⭐ 10-19 | 📥 5-9 | 🌙 0-4"
+        )
+
+        download_tag = TagLabel(
+            text=f"{download_count} 次",
+            icon=freq_icon,
+            tag_type=freq_tag_type,
+            padding="4px 10px",
+            parent=self,
+        )
+        install_tooltip(download_tag, freq_tooltip)
+        stats_layout.addWidget(download_tag)
+
+        # 最后一次下载状态 - 成功或失败
+        last_status = self.user_data.get("last_status", "success")
+        if last_status == "success":
+            status_icon = "✅"
+            status_text = "成功"
+            status_type = "success"
+        else:
+            status_icon = "❌"
+            status_text = "失败"
+            status_type = "error"
+
+        status_tag = TagLabel(
+            text=status_text,
+            icon=status_icon,
+            tag_type=status_type,
+            padding="4px 10px",
+            parent=self,
+        )
+        stats_layout.addWidget(status_tag)
 
         header_layout.addLayout(stats_layout)
 
@@ -422,6 +526,7 @@ class UserHistoryCard(CompactUserCard):
     def _on_checkbox_changed(self, state):
         """复选框状态变化"""
         self._selected = state == Qt.CheckState.Checked.value
+        self._apply_selected_style()  # 应用选中样式
         self.selected_changed.emit(self.user_key, self._selected)
 
     def _on_add_to_queue(self):
@@ -441,6 +546,8 @@ class UserHistoryCard(CompactUserCard):
     def set_selected(self, selected: bool):
         """设置选中状态"""
         self.checkbox.setChecked(selected)
+        self._apply_selected_style()  # 应用选中样式
+        self.checkbox.setChecked(selected)
 
     def get_record_ids(self) -> list:
         """获取所有关联的记录ID"""
@@ -458,6 +565,16 @@ class HistoryPage(QWidget):
         super().__init__()
         self._user_cards = {}  # user_key -> UserHistoryCard
         self._all_expanded = False  # 跟踪展开/折叠状态
+
+        # 性能优化：缓存聚合结果
+        self._cached_user_map = {}  # 缓存聚合后的用户数据
+        self._cached_records = []  # 缓存原始记录
+
+        # 搜索防抖定时器
+        self._search_timer = QTimer()
+        self._search_timer.setSingleShot(True)
+        self._search_timer.timeout.connect(self._do_search)
+
         self._create_ui()
         self._load_history()
 
@@ -550,10 +667,12 @@ class HistoryPage(QWidget):
 
         # 搜索框
         self.search_input = QLineEdit()
-        self.search_input.setPlaceholderText("🔍 搜索用户昵称或链接...")
-        self.search_input.setFixedWidth(220)
+        self.search_input.setPlaceholderText("🔍 搜索用户昵称、ID或链接...")
+        self.search_input.setFixedWidth(240)
         self.search_input.setFixedHeight(32)
-        install_tooltip(self.search_input, "输入关键词搜索历史记录")
+        install_tooltip(
+            self.search_input, "支持搜索用户昵称、用户ID或链接（自动防抖300ms）"
+        )
         self.search_input.textChanged.connect(self._on_search_changed)
         layout.addWidget(self.search_input)
 
@@ -566,11 +685,13 @@ class HistoryPage(QWidget):
         # 排序方式 - 使用 SortComboBox 基类
         self.sort_filter = SortComboBox(parent=self)
         install_tooltip(self.sort_filter, "选择排序方式")
-        # 添加额外的排序选项
+        # 添加排序选项（增强版）
         self.sort_filter.clear()
         self.sort_filter.addItem("🕐 最近下载", "last_time")
         self.sort_filter.addItem("📊 下载次数", "download_count")
         self.sort_filter.addItem("🔤 用户名称", "nickname")
+        self.sort_filter.addItem("📅 首次下载", "first_time")
+        self.sort_filter.addItem("❌ 失败次数", "fail_count")
         self.sort_filter.currentIndexChanged.connect(self._on_filter_changed)
         layout.addWidget(self.sort_filter)
 
@@ -654,13 +775,41 @@ class HistoryPage(QWidget):
         self.records_layout.setContentsMargins(0, 0, 0, 0)
         self.records_layout.setSpacing(10)
 
-        # 空状态提示
-        self.empty_hint = QLabel("📭 暂无历史记录\n\n下载内容后会在这里显示")
-        self.empty_hint.setObjectName("subtitle")
-        self.empty_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.empty_hint.setStyleSheet(
-            "color: #6B7280; font-size: 13px; padding: 40px; background: transparent;"
+        # 空状态提示 - 改进版
+        empty_widget = QWidget()
+        empty_widget.setStyleSheet("background: transparent;")
+        empty_layout = QVBoxLayout(empty_widget)
+        empty_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        empty_layout.setSpacing(16)
+
+        # 图标
+        icon_label = QLabel("📭")
+        icon_label.setStyleSheet("font-size: 48px; background: transparent;")
+        icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        empty_layout.addWidget(icon_label)
+
+        # 标题
+        title_label = QLabel("暂无历史记录")
+        title_label.setStyleSheet(
+            "color: #9CA3AF; font-size: 16px; font-weight: 600; background: transparent;"
         )
+        title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        empty_layout.addWidget(title_label)
+
+        # 说明文字
+        desc_label = QLabel(
+            "开始下载后，这里会显示：\n"
+            "• 下载历史记录\n"
+            "• 快速重新下载\n"
+            "• 查看下载统计"
+        )
+        desc_label.setStyleSheet(
+            "color: #6B7280; font-size: 13px; line-height: 1.6; background: transparent;"
+        )
+        desc_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        empty_layout.addWidget(desc_label)
+
+        self.empty_hint = empty_widget
         self.records_layout.addWidget(self.empty_hint)
 
         self.records_layout.addStretch()
@@ -761,6 +910,11 @@ class HistoryPage(QWidget):
     def _load_history(self):
         """加载历史记录"""
         records = history_manager.get_all_records()
+
+        # 缓存原始记录和聚合结果
+        self._cached_records = records
+        self._cached_user_map = self._aggregate_records(records)
+
         self._display_records(records)
 
     def _on_refresh_clicked(self):
@@ -796,7 +950,7 @@ class HistoryPage(QWidget):
 
         self.empty_hint.hide()
 
-        # 排序
+        # 排序（增强版）
         sort_key = self.sort_filter.currentData()
         if sort_key == "last_time":
             sorted_users = sorted(
@@ -808,6 +962,16 @@ class HistoryPage(QWidget):
             )
         elif sort_key == "nickname":
             sorted_users = sorted(user_map.items(), key=lambda x: x[1]["nickname"])
+        elif sort_key == "first_time":
+            sorted_users = sorted(
+                user_map.items(),
+                key=lambda x: x[1]["first_download_time"],
+                reverse=True,
+            )
+        elif sort_key == "fail_count":
+            sorted_users = sorted(
+                user_map.items(), key=lambda x: x[1]["fail_count"], reverse=True
+            )
         else:
             sorted_users = list(user_map.items())
 
@@ -846,27 +1010,41 @@ class HistoryPage(QWidget):
                 self.records_card.add_subtitle(f"{total_downloads} 条记录", icon="📜")
 
     def _on_search_changed(self, text: str):
-        """搜索变化"""
+        """搜索变化 - 使用防抖优化"""
+        # 停止之前的定时器
+        self._search_timer.stop()
+        # 300ms 后执行搜索
+        self._search_timer.start(300)
+
+    def _do_search(self):
+        """实际执行搜索"""
         self._apply_filters()
 
-    def _on_filter_changed(self, *args):
-        """筛选变化"""
+    def _on_filter_changed(self):
+        """筛选器变化时触发"""
         self._apply_filters()
 
     def _apply_filters(self):
-        """应用筛选"""
-        search_text = self.search_input.text().lower()
+        """应用筛选 - 优化版本，使用缓存"""
+        search_text = self.search_input.text().lower().strip()
         platform = self.platform_filter.currentData()
 
-        records = history_manager.get_all_records()
+        # 使用缓存的记录而不是重新读取
+        records = self._cached_records
 
-        # 应用搜索
+        # 应用搜索（增强搜索功能）
         if search_text:
+            # 支持多关键词搜索（空格分隔）
+            keywords = search_text.split()
             records = [
                 r
                 for r in records
-                if search_text in r.get("url", "").lower()
-                or search_text in r.get("nickname", "").lower()
+                if all(
+                    keyword in r.get("url", "").lower()
+                    or keyword in r.get("nickname", "").lower()
+                    or keyword in r.get("user_id", "").lower()
+                    for keyword in keywords
+                )
             ]
 
         # 应用平台筛选
