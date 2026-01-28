@@ -227,8 +227,8 @@ class DownloadTaskCard(BaseCard):
         )
         progress_container.addWidget(self.progress_bar)
 
-        # 进度文本
-        self.detail_label = QLabel("0%")
+        # 进度文本 - 增强显示（百分比 + 进度详情）
+        self.detail_label = QLabel("0% | 0/0")
         self.detail_label.setStyleSheet("color: #9CA3AF; font-size: 11px;")
         progress_container.addWidget(self.detail_label)
 
@@ -351,7 +351,7 @@ class DownloadTaskCard(BaseCard):
         self.detail_label.setText(f"{progress}%")
 
     def update_progress(self, current: int, total: int = None):
-        """更新进度"""
+        """更新进度 - 显示百分比和进度详情"""
         self._current = current
         if total is not None:
             self._total = total
@@ -359,27 +359,30 @@ class DownloadTaskCard(BaseCard):
         self.progress_bar.setValue(current)
         if self._total > 0:
             percent = int((current / self._total) * 100)
-            self.detail_label.setText(f"{percent}%")
+            self.detail_label.setText(f"{percent}% | {current}/{self._total}")
+        else:
+            self.detail_label.setText(f"0% | {current}/0")
 
     def set_status(self, status: str):
-        """设置状态"""
+        """设置状态 - 增强状态显示和颜色区分"""
         self._status = status
 
-        # 状态映射: (图标, 文本)
+        # 状态映射: (图标, 文本, 状态类型 for StatusLabel)
         status_display_map = {
-            "pending": ("⏳", "等待中"),
-            "downloading": ("🔄", "下载中"),
-            "paused": ("⏸️", "已暂停"),
-            "completed": ("✅", "已完成"),
-            "failed": ("❌", "失败"),
-            "error": ("⚠️", "错误"),
+            "pending": ("⏳", "等待中", "pending"),
+            "downloading": ("🔄", "下载中", "running"),
+            "paused": ("⏸️", "已暂停", "warning"),
+            "completed": ("✅", "已完成", "success"),
+            "failed": ("❌", "失败", "error"),
+            "error": ("⚠️", "错误", "error"),
         }
 
-        icon, text = status_display_map.get(status, ("", "未知"))
+        icon, text, status_type = status_display_map.get(status, ("", "未知", "info"))
 
-        # 直接更新 StatusLabel 的文本
+        # 更新 StatusLabel 的文本和类型
         if hasattr(self, "status_label"):
-            self.status_label.setText(f"{icon} {text}")
+            self.status_label.set_text(text)
+            self.status_label.set_type(status_type)
 
         # 更新按钮显示状态
         if status == "pending":

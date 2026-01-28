@@ -207,6 +207,7 @@ class StatsCard(CollapsibleCard):
         value: str = "0",
         icon: str = "",
         value_font_size: int = 18,
+        value_color: str = None,  # 新增颜色参数
     ) -> QWidget:
         """添加统计项
 
@@ -216,6 +217,7 @@ class StatsCard(CollapsibleCard):
             value: 初始值
             icon: 图标（emoji）
             value_font_size: 数值字体大小
+            value_color: 自定义数值颜色（可选）
 
         Returns:
             统计项组件
@@ -244,11 +246,12 @@ class StatsCard(CollapsibleCard):
             icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             item_layout.addWidget(icon_label)
 
-        # 数值
+        # 数值 - 支持自定义颜色
+        final_color = value_color or styles["value_color"]
         value_label = QLabel(value)
         value_label.setStyleSheet(
             f"""
-            color: {styles['value_color']};
+            color: {final_color};
             background: transparent;
             font-size: {value_font_size}px;
             font-weight: 700;
@@ -360,6 +363,7 @@ class HorizontalStatsCard(StatsCard):
         icon: str = "",
         value_font_size: int = 18,
         fixed_width: int = None,
+        value_color: str = None,  # 新增颜色参数
     ) -> QWidget:
         """添加统计项到水平布局
 
@@ -370,8 +374,11 @@ class HorizontalStatsCard(StatsCard):
             icon: 图标
             value_font_size: 数值字体大小
             fixed_width: 此统计项的固定宽度（覆盖全局设置）
+            value_color: 自定义数值颜色（可选）
         """
-        item_widget = super().add_stat_item(key, title, value, icon, value_font_size)
+        item_widget = super().add_stat_item(
+            key, title, value, icon, value_font_size, value_color
+        )
 
         # 设置宽度
         width = fixed_width or self._stat_item_width

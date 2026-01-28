@@ -782,11 +782,14 @@ class DownloadWorker(QObject):
         max_counts = kwargs.get("max_counts", 0)
 
         # 处理时间区间
+        # 注意：max_cursor 应该保持为 0（从最新作品开始翻页）
+        # min_cursor 用于判断何时停止翻页（当作品时间早于此时间时停止）
         if interval and interval != "all":
             from f2.utils.utils import interval_2_timestamp
 
             min_cursor = interval_2_timestamp(interval, date_type="start")
-            max_cursor = interval_2_timestamp(interval, date_type="end")
+            # max_cursor 保持为 0，从最新开始翻页
+            # 结束时间通过 min_cursor 和核心库的逻辑来控制
             self.message.emit(
                 self.task_id, f"[{self.nickname}] 设置日期区间过滤: {interval}"
             )
@@ -795,49 +798,62 @@ class DownloadWorker(QObject):
         updated_count = 0
 
         # 遍历获取作品
-        async for aweme_list in handler.fetch_user_post_videos(
-            sec_user_id=sec_user_id,
-            min_cursor=min_cursor,
-            max_cursor=max_cursor,
-            page_counts=page_counts,
-            max_counts=max_counts,
-        ):
-            if not self.is_running:
-                break
+        try:
+            async for aweme_list in handler.fetch_user_post_videos(
+                sec_user_id=sec_user_id,
+                min_cursor=min_cursor,
+                max_cursor=max_cursor,
+                page_counts=page_counts,
+                max_counts=max_counts,
+            ):
+                if not self.is_running:
+                    break
 
-            if not aweme_list:
-                self.message.emit(self.task_id, f"[{self.nickname}] 无法获取作品信息")
-                continue
-
-            video_list = aweme_list._to_list()
-            batch_count = len(video_list)
-            video_count += batch_count
-
-            self.message.emit(
-                self.task_id,
-                f"[{self.nickname}] 获取到 {batch_count} 个作品，总计: {video_count}",
-            )
-
-            # 创建下载任务
-            batch_updated = await downloader.create_download_tasks(
-                kwargs, video_list, user_path
-            )
-
-            if batch_updated and isinstance(batch_updated, int):
-                updated_count += batch_updated
-                if batch_updated > 0:
+                if not aweme_list:
                     self.message.emit(
-                        self.task_id,
-                        f"[{self.nickname}] 本批次更新 {batch_updated} 个作品，总更新: {updated_count}",
+                        self.task_id, f"[{self.nickname}] 无法获取作品信息"
                     )
+                    continue
 
-            # 更新进度（基于 max_counts 或已处理数量）
-            if max_counts and max_counts > 0:
-                progress = min(100, int((video_count / max_counts) * 100))
+                video_list = aweme_list._to_list()
+                batch_count = len(video_list)
+                video_count += batch_count
+
+                self.message.emit(
+                    self.task_id,
+                    f"[{self.nickname}] 获取到 {batch_count} 个作品，总计: {video_count}",
+                )
+
+                # 创建下载任务
+                batch_updated = await downloader.create_download_tasks(
+                    kwargs, video_list, user_path
+                )
+
+                if batch_updated and isinstance(batch_updated, int):
+                    updated_count += batch_updated
+                    if batch_updated > 0:
+                        self.message.emit(
+                            self.task_id,
+                            f"[{self.nickname}] 本批次更新 {batch_updated} 个作品，总更新: {updated_count}",
+                        )
+
+                # 更新进度（基于 max_counts 或已处理数量）
+                if max_counts and max_counts > 0:
+                    progress = min(100, int((video_count / max_counts) * 100))
+                else:
+                    progress = min(95, video_count)  # 没有上限时，最多显示95%
+
+                self.progress.emit(self.task_id, progress, 100)
+        except UnboundLocalError as e:
+            # 捕获核心库中当用户无作品时的 UnboundLocalError
+            # 这是核心库的已知行为，在 GUI 层优雅处理
+            if "nickname_raw" in str(e):
+                self.message.emit(
+                    self.task_id,
+                    f"[{self.nickname}] 用户在指定时间段内没有作品",
+                )
             else:
-                progress = min(95, video_count)  # 没有上限时，最多显示95%
-
-            self.progress.emit(self.task_id, progress, 100)
+                raise
 
         # 完成
         self.progress.emit(self.task_id, 100, 100)

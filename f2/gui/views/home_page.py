@@ -110,14 +110,22 @@ class HomePage(QWidget):
             spacing=16,  # 统计项间距
         )
 
-        # 添加统计项
-        self.stats_card.add_stat_item("total", "总任务", "0", "📋")
+        # 添加统计项（带颜色区分）
+        self.stats_card.add_stat_item(
+            "total", "总任务", "0", "📋", value_color="#9CA3AF"  # 灰色 - 中性
+        )
         self.stats_card.add_separator()
-        self.stats_card.add_stat_item("downloading", "下载中", "0", "⏬")
+        self.stats_card.add_stat_item(
+            "downloading", "下载中", "0", "⏬", value_color="#3B82F6"  # 蓝色 - 进行中
+        )
         self.stats_card.add_separator()
-        self.stats_card.add_stat_item("completed", "已完成", "0", "✅")
+        self.stats_card.add_stat_item(
+            "completed", "已完成", "0", "✅", value_color="#10B981"  # 绿色 - 成功
+        )
         self.stats_card.add_separator()
-        self.stats_card.add_stat_item("failed", "失败", "0", "❌")
+        self.stats_card.add_stat_item(
+            "failed", "失败", "0", "❌", value_color="#EF4444"  # 红色 - 失败
+        )
         self.stats_card.add_stretch()
 
         return self.stats_card
