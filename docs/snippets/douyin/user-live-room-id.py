@@ -1,4 +1,5 @@
 import asyncio
+
 from f2.apps.douyin.handler import DouyinHandler
 
 kwargs = {
@@ -12,13 +13,23 @@ kwargs = {
 
 
 async def main():
-    live = await DouyinHandler(kwargs).fetch_user_live_videos_by_room_id(
-        room_id="7318296342189919011"
+    handler = DouyinHandler(kwargs)
+    live = await handler.fetch_user_live_videos_by_room_id(
+        room_id="7603250785270418239"
     )
     print("=================_to_raw================")
-    print(live._to_raw())
-    # print("=================_to_dict===============")
-    # print(live._to_dict())
+    raw_data = live._to_raw()
+    print(raw_data)
+
+    web_rid = raw_data.get("data", {}).get("room", {}).get("owner", {}).get("web_rid")
+    if not web_rid:
+        print("未获取到web_rid")
+        return
+
+    print(f"解析得到web_rid: {web_rid}")
+    live_web = await handler.fetch_user_live_videos(webcast_id=web_rid)
+    print("=================web_rid_live================")
+    print(live_web._to_raw())
 
 
 if __name__ == "__main__":

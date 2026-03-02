@@ -342,11 +342,10 @@ class DouyinHandler:
         max_counts = self.kwargs.get("max_counts")
         interval = self.kwargs.get("interval")
 
-        # 判断是否提供了interval参数，如果有则获取start_date转时间戳提供给max_cursor
+        # 判断是否提供了interval参数，如果有则通过 min_cursor 控制翻页停止边界
+        # max_cursor=0 表示从最新作品开始，API 返回的 max_cursor 使用毫秒时间戳
         if interval is not None and interval != "all":
-            # 倒序查找
-            min_cursor = interval_2_timestamp(interval, date_type="start")
-            max_cursor = interval_2_timestamp(interval, date_type="end")
+            min_cursor = interval_2_timestamp(interval, date_type="start", unit="milli")
 
         # 获取用户数据并返回创建用户目录
         sec_user_id = await SecUserIdFetcher.get_sec_user_id(self.kwargs.get("url"))
@@ -388,6 +387,7 @@ class DouyinHandler:
 
         max_counts = max_counts or float("inf")
         videos_collected = 0
+        nickname_raw = sec_user_id  # 默认值，防止没有任何作品时 UnboundLocalError
 
         logger.info(_("处理用户：{0} 发布的作品").format(sec_user_id))
 
@@ -417,10 +417,6 @@ class DouyinHandler:
                 video = UserPostFilter(response)
                 yield video
 
-            if max_cursor < min_cursor:
-                logger.info(_("已经处理到指定时间范围内的作品"))
-                break
-
             if not video.has_aweme:
                 logger.info(_("第 {0} 页没有找到作品").format(max_cursor))
                 if not video.has_more:
@@ -428,6 +424,10 @@ class DouyinHandler:
                     break
 
                 max_cursor = video.max_cursor
+                # 翻页后检查是否已经超过时间范围下边界
+                if min_cursor > 0 and max_cursor < min_cursor:
+                    logger.info(_("已经处理到指定时间范围内的作品"))
+                    break
                 continue
 
             # 防止最后一页不包含任何作品导致无法获取nickname_raw
@@ -443,6 +443,11 @@ class DouyinHandler:
             # 更新已经处理的作品数量 (Update the number of videos processed)
             videos_collected += len(video.aweme_id)
             max_cursor = video.max_cursor
+
+            # 翻页后检查是否已经超过时间范围下边界
+            if min_cursor > 0 and max_cursor < min_cursor:
+                logger.info(_("已经处理到指定时间范围内的作品"))
+                break
 
             # 避免请求过于频繁
             logger.info(_("等待 {0} 秒后继续").format(self.kwargs.get("timeout", 5)))
@@ -1257,27 +1262,30 @@ class DouyinHandler:
         if len(webcast_id) > 12 and len(webcast_id) == 19:
             logger.warning(
                 _(
-                    "直播ID：{0} 长度大于12位，如果使用的是APP分享链接，请使用`fetch_user_live_videos_by_room_id`接口".format(
+                    "直播ID：{0} 长度大于12位，识别为APP分享链接的room_id，自动调用`fetch_user_live_videos_by_room_id`接口".format(
                         webcast_id
                     )
                 )
             )
-            return
+            # 自动使用room_id接口处理APP分享链接
+            return await self.fetch_user_live_videos_by_room_id(webcast_id)
 
         async with DouyinCrawler(self.kwargs) as crawler:
             params = UserLive(web_rid=webcast_id, room_id_str="")
             response = await crawler.fetch_live(params)
             live = UserLiveFilter(response)
 
+        # 处理直播标题可能为None的情况
+        live_title = live.live_title_raw or "无标题"
+        live_title_display = (
+            live_title[:20] + "..." if len(live_title) > 20 else live_title
+        )
+
         logger.info(
             _("房间ID：{0}，用户：{1}，直播间：{2}，状态：{3}，观看人数：{4}").format(
                 live.room_id,
                 live.nickname_raw or "",
-                (
-                    live.live_title_raw[:20] + "..."
-                    if len(live.live_title_raw) > 20
-                    else live.live_title_raw
-                ),
+                live_title_display,
                 DY_LIVE_STATUS_MAPPING.get(live.live_status, _("未知状态")),
                 live.user_count or 0,
             )
@@ -1296,11 +1304,7 @@ class DouyinHandler:
             ).format(
                 live.room_id,
                 live.nickname_raw or "",
-                (
-                    live.live_title_raw[:20] + "..."
-                    if len(live.live_title_raw) > 20
-                    else live.live_title_raw
-                ),
+                live_title_display,
                 DY_LIVE_STATUS_MAPPING.get(live.live_status, _("未知状态")),
                 live.user_count or 0,
                 timestamp_2_str(get_timestamp("sec")),

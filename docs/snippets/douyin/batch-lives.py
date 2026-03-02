@@ -1,12 +1,12 @@
 import asyncio
 import traceback
 
-from f2.apps.douyin.handler import DouyinHandler
 from f2.apps.douyin.db import AsyncUserDB
 from f2.apps.douyin.dl import DouyinDownloader
-from f2.utils.conf_manager import ConfigManager
+from f2.apps.douyin.handler import DouyinHandler
 from f2.cli.cli_console import RichConsoleManager
 from f2.log.logger import logger
+from f2.utils.conf_manager import ConfigManager
 
 # 全局配置参数，保护敏感信息
 kwargs = {
@@ -45,7 +45,7 @@ async def download_live_stream(
         live = await dyhandler.fetch_user_live_videos(webcast_id=webcast_id)
 
         if not live:
-            logger.info(f"[bold yellow]无法获取直播间信息：[/bold yellow] {webcast_id}")
+            logger.info(f"[bold yellow]无法获取直播间信息:[/bold yellow] {webcast_id}")
             return
 
         if live.live_status != 2:
@@ -69,7 +69,7 @@ async def download_live_stream(
         )
 
     except Exception as e:
-        logger.error(f"[bold red]直播间ID：{webcast_id} 下载失败：{e}[/bold red]")
+        logger.error(f"[bold red]直播间ID：{webcast_id} 下载失败: {e}[/bold red]")
 
 
 async def main():
@@ -82,18 +82,11 @@ async def main():
 
     async def limited_download(webcast_id):
         async with semaphore:
-            # await download_live_stream(webcast_id) # [!code --]
-            # 每分钟检查一次直播状态 # [!code ++]
-            while True:  # [!code ++]
-                await download_live_stream(webcast_id)  # [!code ++]
-                await asyncio.sleep(1 * 60)  # [!code ++]
+            await download_live_stream(webcast_id)
 
     # 使用RichConsoleManager管理进度条
     with RichConsoleManager().progress:
-        tasks = [
-            asyncio.create_task(limited_download(webcast_id))
-            for webcast_id in webcast_ids
-        ]
+        tasks = [limited_download(webcast_id) for webcast_id in webcast_ids]
         await asyncio.gather(*tasks)
 
 

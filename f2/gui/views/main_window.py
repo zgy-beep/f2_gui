@@ -35,7 +35,7 @@ from f2.gui.config import (
     MODE_NAMES,
     PLATFORM_CONFIG,
 )
-from f2.gui.controllers.download_controller import DownloadController, UrlParseWorker
+from f2.gui.controllers import DownloadController, UrlParseWorker
 from f2.gui.themes import ThemeManager, get_theme_manager
 from f2.gui.utils.config_manager import ConfigManager
 from f2.gui.utils.history_manager import history_manager
@@ -71,11 +71,20 @@ class MainWindow(QMainWindow):
 
         # 解析工作器追踪
         self._parse_workers = {}  # 用于跟踪解析工作器和线程
+        self._max_parse_workers = 10  # 最大并发解析数
+
+        # 批量添加任务优化
+        self._pending_urls = []  # 待处理的URL队列
+        self._batch_timer = None  # 批量处理定时器
+        self._batch_delay = 100  # 批量处理延迟(ms)
+        self._ui_update_timer = None  # UI更新定时器
+        self._pending_ui_updates = []  # 待处理的UI更新
 
         self._setup_window()
         self._create_ui()
         self._connect_signals()
         self._load_config()
+        self._init_timers()
 
     def _setup_window(self):
         """设置窗口属性"""
@@ -87,6 +96,20 @@ class MainWindow(QMainWindow):
         icon_path = ASSETS_DIR / "public" / "f2-logo.ico"
         if icon_path.exists():
             self.setWindowIcon(QIcon(str(icon_path)))
+
+    def _init_timers(self):
+        """初始化定时器"""
+        from PyQt6.QtCore import QTimer
+
+        # 批量处理定时器
+        self._batch_timer = QTimer()
+        self._batch_timer.setSingleShot(True)
+        self._batch_timer.timeout.connect(self._process_batch_urls)
+
+        # UI更新定时器（防止频繁更新UI导致卡顿）
+        self._ui_update_timer = QTimer()
+        self._ui_update_timer.setInterval(50)  # 每50ms更新一次UI
+        self._ui_update_timer.timeout.connect(self._process_ui_updates)
 
     def _create_ui(self):
         """创建UI"""
@@ -376,9 +399,30 @@ class MainWindow(QMainWindow):
         self.history_page.add_to_download_queue.connect(self._on_add_from_history)
 
     def _on_add_to_queue(self, platform: str, mode: str, urls: list):
-        """添加到下载队列（不立即下载）"""
+        """添加到下载队列（不立即下载）- 批量处理优化"""
+        if not urls:
+            return
+
+        # 将任务添加到待处理队列
         for url in urls:
-            self._add_task_to_queue(platform, mode, url)
+            self._pending_urls.append((platform, mode, url))
+
+        # 限制队列大小，防止内存溢出
+        max_queue_size = 500
+        if len(self._pending_urls) > max_queue_size:
+            show_click_tooltip(
+                self, f"队列已满（最多{max_queue_size}个任务），请等待处理完成", "⚠️"
+            )
+            self._pending_urls = self._pending_urls[:max_queue_size]
+            return
+
+        # 显示提示
+        if len(urls) > 1:
+            show_click_tooltip(self, f"正在添加 {len(urls)} 个任务...", "⏳")
+
+        # 使用定时器批量处理，避免一次性创建大量工作器
+        if not self._batch_timer.isActive():
+            self._batch_timer.start(self._batch_delay)
 
     def _on_start_all_downloads(self):
         """开始下载所有待下载任务（支持并发控制）"""
@@ -432,9 +476,49 @@ class MainWindow(QMainWindow):
         for url in urls:
             self._create_download_task(platform, mode, url)
 
+    def _process_batch_urls(self):
+        """批量处理待添加的URL - 分批创建工作器避免卡顿"""
+        if not self._pending_urls:
+            return
+
+        # 检查当前解析工作器数量，避免创建过多
+        active_workers = len(self._parse_workers)
+        available_slots = max(0, self._max_parse_workers - active_workers)
+
+        if available_slots == 0:
+            # 如果没有空闲槽位，延迟处理
+            self._batch_timer.start(200)
+            return
+
+        # 取出一批URL进行处理
+        batch_size = min(available_slots, len(self._pending_urls))
+        batch = self._pending_urls[:batch_size]
+        self._pending_urls = self._pending_urls[batch_size:]
+
+        # 处理这批URL
+        for platform, mode, url in batch:
+            self._add_task_to_queue(platform, mode, url)
+
+        # 如果还有待处理的URL，继续处理
+        if self._pending_urls:
+            self._batch_timer.start(self._batch_delay)
+        else:
+            # 所有URL处理完成
+            total_added = len(self._task_cards)
+            if total_added > 0:
+                show_click_tooltip(self, f"已添加 {total_added} 个任务到队列", "✅")
+
     def _add_task_to_queue(self, platform: str, mode: str, url: str):
         """添加任务到队列（先解析信息再添加）"""
         task_id = str(uuid.uuid4())[:8]
+
+        # 检查是否超过最大解析工作器数量
+        if len(self._parse_workers) >= self._max_parse_workers:
+            logger.warning(
+                f"解析工作器已达上限({self._max_parse_workers})，任务将稍后处理"
+            )
+            self._pending_urls.append((platform, mode, url))
+            return
 
         # 获取完整的配置（包含所有设置项）
         config = self._get_full_config()
@@ -443,6 +527,15 @@ class MainWindow(QMainWindow):
         worker = UrlParseWorker(platform, url, config)
         thread = QThread()
         worker.moveToThread(thread)
+
+        # 创建超时定时器（防止解析卡死）
+        from PyQt6.QtCore import QTimer
+
+        timeout_timer = QTimer()
+        timeout_timer.setSingleShot(True)
+        timeout_timer.timeout.connect(
+            lambda: self._on_parse_timeout(task_id, worker, thread)
+        )
 
         # 连接信号
         thread.started.connect(worker.parse)
@@ -460,16 +553,42 @@ class MainWindow(QMainWindow):
                 config,
             )
         )
+        worker.finished.connect(timeout_timer.stop)  # 解析完成后停止超时定时器
         worker.finished.connect(thread.quit)
         worker.finished.connect(worker.deleteLater)
         thread.finished.connect(thread.deleteLater)
         thread.finished.connect(lambda: self._cleanup_parse_worker(task_id))
 
         # 保存引用防止被垃圾回收
-        self._parse_workers[task_id] = {"worker": worker, "thread": thread}
+        self._parse_workers[task_id] = {
+            "worker": worker,
+            "thread": thread,
+            "timeout_timer": timeout_timer,
+        }
 
-        # 开始解析
+        # 开始解析并启动超时定时器（30秒超时）
         thread.start()
+        timeout_timer.start(30000)  # 30秒超时
+
+    def _on_parse_timeout(self, task_id: str, worker, thread):
+        """解析超时处理"""
+        logger.warning(f"任务 {task_id} 解析超时（30秒），强制终止")
+
+        try:
+            # 强制退出线程
+            if thread and thread.isRunning():
+                thread.quit()
+                thread.wait(1000)
+                if thread.isRunning():
+                    thread.terminate()  # 强制终止
+
+            # 清理工作器
+            self._cleanup_parse_worker(task_id)
+
+            # 显示超时提示
+            show_click_tooltip(self, "有任务解析超时，已自动跳过", "⏰")
+        except Exception as e:
+            logger.error(f"处理解析超时时出错: {e}")
 
     def _get_full_config(self) -> dict:
         """获取完整的配置信息"""
@@ -598,7 +717,60 @@ class MainWindow(QMainWindow):
     def _cleanup_parse_worker(self, task_id: str):
         """清理解析工作器"""
         if task_id in self._parse_workers:
-            del self._parse_workers[task_id]
+            try:
+                worker_info = self._parse_workers[task_id]
+
+                # 停止超时定时器
+                timeout_timer = worker_info.get("timeout_timer")
+                if timeout_timer:
+                    timeout_timer.stop()
+
+                # 确保线程已经停止
+                thread = worker_info.get("thread")
+                if thread and thread.isRunning():
+                    thread.quit()
+                    thread.wait(500)  # 最多等待500ms
+
+                del self._parse_workers[task_id]
+            except Exception as e:
+                logger.error(f"清理解析工作器 {task_id} 时出错: {e}")
+                # 强制删除
+                if task_id in self._parse_workers:
+                    del self._parse_workers[task_id]
+
+        # 如果有待处理的URL，继续处理
+        if self._pending_urls and not self._batch_timer.isActive():
+            self._batch_timer.start(self._batch_delay)
+        if self._pending_urls and not self._batch_timer.isActive():
+            self._batch_timer.start(self._batch_delay)
+
+    def _process_ui_updates(self):
+        """批量处理UI更新 - 避免频繁更新导致卡顿"""
+        if not self._pending_ui_updates:
+            self._ui_update_timer.stop()
+            return
+
+        # 取出一批更新
+        batch_size = min(10, len(self._pending_ui_updates))
+        updates = self._pending_ui_updates[:batch_size]
+        self._pending_ui_updates = self._pending_ui_updates[batch_size:]
+
+        # 执行更新
+        for update_func in updates:
+            try:
+                update_func()
+            except Exception as e:
+                logger.error(f"UI更新出错: {e}")
+
+        # 如果还有待处理的更新，继续
+        if not self._pending_ui_updates:
+            self._ui_update_timer.stop()
+
+    def _schedule_ui_update(self, update_func):
+        """调度UI更新 - 批量处理避免卡顿"""
+        self._pending_ui_updates.append(update_func)
+        if not self._ui_update_timer.isActive():
+            self._ui_update_timer.start()
 
     def _start_single_task(self, task_id: str):
         """开始单个任务下载"""
@@ -1001,18 +1173,51 @@ class MainWindow(QMainWindow):
             self.move(x, y)
 
     def closeEvent(self, event):
-        """窗口关闭事件 - 保存配置"""
-        # 保存窗口状态
-        self.config_manager.set("window.width", self.width())
-        self.config_manager.set("window.height", self.height())
-        self.config_manager.set("window.maximized", self.isMaximized())
+        """窗口关闭事件 - 保存配置并清理资源"""
+        try:
+            # 停止所有定时器
+            if self._batch_timer:
+                self._batch_timer.stop()
+            if self._ui_update_timer:
+                self._ui_update_timer.stop()
 
-        # 保存窗口位置
-        if not self.isMaximized():
-            pos = self.pos()
-            self.config_manager.set("window.x", pos.x())
-            self.config_manager.set("window.y", pos.y())
+            # 清理所有解析工作器
+            for task_id in list(self._parse_workers.keys()):
+                try:
+                    worker_info = self._parse_workers.get(task_id)
+                    if worker_info:
+                        thread = worker_info.get("thread")
+                        if thread and thread.isRunning():
+                            thread.quit()
+                            thread.wait(1000)  # 最多等待1秒
+                except Exception as e:
+                    logger.error(f"清理解析工作器 {task_id} 时出错: {e}")
 
-        self.config_manager.save()
+            self._parse_workers.clear()
 
-        event.accept()
+            # 停止所有下载任务
+            if self._task_cards:
+                for task_id in list(self._task_cards.keys()):
+                    try:
+                        self.download_controller.cancel_download(task_id)
+                    except Exception as e:
+                        logger.error(f"取消任务 {task_id} 失败: {e}")
+
+            # 保存窗口状态
+            self.config_manager.set("window.width", self.width())
+            self.config_manager.set("window.height", self.height())
+            self.config_manager.set("window.maximized", self.isMaximized())
+
+            # 保存窗口位置
+            if not self.isMaximized():
+                pos = self.pos()
+                self.config_manager.set("window.x", pos.x())
+                self.config_manager.set("window.y", pos.y())
+
+            self.config_manager.save()
+
+            logger.info("应用程序正常关闭")
+        except Exception as e:
+            logger.error(f"关闭窗口时出错: {e}")
+        finally:
+            event.accept()

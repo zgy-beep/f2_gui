@@ -1,12 +1,12 @@
 # path: f2/log/logger.py
 
-import time
-import logging
 import datetime
-
-from pathlib import Path
-from rich.logging import RichHandler
+import logging
+import time
 from logging.handlers import TimedRotatingFileHandler
+from pathlib import Path
+
+from rich.logging import RichHandler
 
 from f2.utils._singleton import Singleton
 
@@ -126,13 +126,26 @@ class LogManager(metaclass=Singleton):
             files_to_delete = all_logs
         else:
             files_to_delete = all_logs[:-keep_last_n]
+
+        deleted_count = 0
+        failed_count = 0
+
         for log_file in files_to_delete:
             try:
                 log_file.unlink()
+                deleted_count += 1
             except PermissionError:
-                self.logger.warning(
-                    f"无法删除日志文件 {log_file}, 它正被另一个进程使用"
-                )
+                failed_count += 1
+                # 只在开发/调试模式下显示警告
+                # self.logger.debug(
+                #     f"无法删除日志文件 {log_file.name}, 它正被另一个进程使用"
+                # )
+            except Exception as e:
+                self.logger.warning(f"删除日志文件 {log_file} 时出错: {e}")
+
+        # 只在有文件被删除时才记录信息
+        if deleted_count > 0:
+            self.logger.debug(f"已清理 {deleted_count} 个旧日志文件")
 
     def shutdown(self):
         for handler in self.logger.handlers:
